@@ -27,6 +27,14 @@ for (const fileName of androidEntryFiles) {
 }
 
 fs.copyFileSync(path.join(__dirname, "android-bridge.js"), path.join(output, "android-bridge.js"));
+// QR/link/file sharing works offline in the Android bundle too.
+for (const fileName of ["share-core.js", "qr-share-ui.js", "ota-update.js"]) {
+  fs.copyFileSync(path.join(root, fileName), path.join(output, fileName));
+}
+fs.mkdirSync(path.join(output, "vendor"), { recursive: true });
+for (const fileName of ["qrcode.js", "qrcode_UTF8.js", "jsQR.js", "jsQR-LICENSE.txt"]) {
+  fs.copyFileSync(path.join(root, "vendor", fileName), path.join(output, "vendor", fileName));
+}
 fs.copyFileSync(path.join(__dirname, "android-release-runtime.js"), path.join(output, "android-local-mode.js"));
 fs.copyFileSync(path.join(__dirname, "android-home-illustration.svg"), path.join(output, "android-home-illustration.svg"));
 for (const [sourceName, outputName] of [

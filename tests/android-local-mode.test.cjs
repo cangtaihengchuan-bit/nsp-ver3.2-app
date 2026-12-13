@@ -38,6 +38,10 @@ assert.match(transformedApp, /\.native-local-mode #authPanel \{ display:grid!imp
 assert.match(transformedApp, /class="android-page-icon" src="\.\/android-icon-discount\.svg"/);
 assert.doesNotMatch(transformedApp, /ad-platform\.js|ad-user-surfaces\.js|id="storeAdMount"/);
 assert.doesNotMatch(transformedApp, /id="acceptSharedDiscounts"|id="shareDiscount"/);
+assert.match(transformedApp, /share-core\.js/);
+assert.match(transformedApp, /qr-share-ui\.js/);
+assert.match(transformedApp, /vendor\/qrcode\.js/);
+assert.match(transformedApp, /KaimonoShareHost/);
 
 const transformedIndex = transformAndroidHtml(
   "index.html",

@@ -2669,6 +2669,8 @@
       }
 
       function removeNoteFromLocal(storeId, noteId) {
+        const removedNote = (loadNotes()[storeId] || []).find((item) => item.id === noteId);
+        if (removedNote?.qrHash) window.KaimonoQrShare?.onNoteDeleted(removedNote);
         const allNotes = loadNotes();
         allNotes[storeId] = (allNotes[storeId] || []).filter((item) => item.id !== noteId);
         if (!allNotes[storeId].length) delete allNotes[storeId];
@@ -3635,10 +3637,77 @@
         }
       });
 
+
+      // QR/link/file sharing host adapter (see qr-share-ui.js). Received
+      // discounts are kept on this device only and marked as shared so they
+      // can be forwarded to other group members.
+      window.KaimonoShareHost = {
+        getRows() {
+          return getDiscountRows();
+        },
+        addImported(records) {
+          const allNotes = loadNotes();
+          const knownHashes = new Set(
+            Object.values(allNotes).flat().map((note) => note.qrHash).filter(Boolean),
+          );
+          let changed = false;
+          for (const record of records || []) {
+            if (!record.qrHash || knownHashes.has(record.qrHash)) continue;
+            const storeId = record.sid || `qr-${record.qrHash.slice(0, 12)}`;
+            allNotes[storeId] = allNotes[storeId] || [];
+            allNotes[storeId].push({
+              id: `qr-${record.qrHash.slice(0, 16)}`,
+              ownerId: "qr-share",
+              isShared: true,
+              qrHash: record.qrHash,
+              qrGroupId: record.groupId || "",
+              storeName: record.storeName,
+              storeLabel: record.storeName,
+              originLabel: "",
+              storeType: record.storeType || "supermarket",
+              name: record.name,
+              price: Number(record.price),
+              shareEnabled: false,
+              saleMode: record.saleMode || "once",
+              saleDate: record.saleDate || "",
+              saleEndDate: record.saleEndDate || "",
+              saleWeekday: String(record.saleWeekdays || "0").split(",")[0] || "0",
+              saleWeekdays: record.saleWeekdays || "",
+              saleMonthDay: String(record.saleMonthDays || "").split(",")[0] || "",
+              saleMonthDays: record.saleMonthDays || "",
+              note: "",
+              createdAt: new Date().toLocaleDateString("ja-JP"),
+            });
+            knownHashes.add(record.qrHash);
+            changed = true;
+          }
+          if (changed) {
+            state.notes = allNotes;
+            saveDiscountCache();
+            render();
+          }
+        },
+        removeByHash(hash) {
+          const allNotes = loadNotes();
+          for (const storeId of Object.keys(allNotes)) {
+            allNotes[storeId] = allNotes[storeId].filter((note) => note.qrHash !== hash);
+            if (!allNotes[storeId].length) delete allNotes[storeId];
+          }
+          state.notes = allNotes;
+          saveDiscountCache();
+          render();
+        },
+      };
+
       syncScheduleFields();
       initializeApp();
     </script>
     <script src="./ad-platform.js?v=20260712-6"></script>
     <script src="./ad-user-surfaces.js?v=20260712-6"></script>
+    <script src="./share-core.js"></script>
+    <script src="./vendor/qrcode.js"></script>
+    <script src="./vendor/qrcode_UTF8.js"></script>
+    <script src="./qr-share-ui.js"></script>
+      <script src="./ota-update.js"></script>
   </body>
 </html>
