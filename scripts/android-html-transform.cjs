@@ -10,6 +10,18 @@ function replaceOnce(source, search, replacement, label) {
   return source.replace(search, replacement);
 }
 
+function replaceRange(source, start, end, replacement, label) {
+  const first = source.indexOf(start);
+  if (first < 0) throw new Error(`Android transform range start not found: ${label}`);
+  const last = source.indexOf(end, first + start.length);
+  if (last < 0) throw new Error(`Android transform range end not found: ${label}`);
+  return source.slice(0, first) + replacement + source.slice(last + end.length);
+}
+
+function removeExternalScript(html, sourcePattern) {
+  return html.replace(new RegExp(`\\s*<script\\s+src=["']${sourcePattern}["'][^>]*><\\/script>`, "g"), "");
+}
+
 function addLocalDiscountAccess(html) {
   const search = `function loadDiscountCache() {
         const userId = currentUserId();`;
@@ -32,11 +44,19 @@ function addHouseholdLocalDiscountAccess(html) {
 
 function addAndroidIndexShell(html) {
   let output = html;
-  output = replaceOnce(
+  output = replaceRange(
     output,
-    `<summary>ログイン・テーマ変更</summary>`,
-    `<summary>テーマ変更</summary>`,
-    "Android home theme summary",
+    `        <details id="authBox"`,
+    `        </details>`,
+    `        <button id="androidHomeSettings" class="android-home-settings" type="button">設定</button>`,
+    "Android home auth and special-mode controls",
+  );
+  output = replaceRange(
+    output,
+    `    <script>\n      const SUPABASE_URL`,
+    `    </script>`,
+    "",
+    "Android home web authentication script",
   );
   output = replaceOnce(
     output,
@@ -90,6 +110,7 @@ function addAndroidIndexShell(html) {
     `      <figure class="android-home-visual" aria-label="買い物と生活費を管理するイメージ">
         <img src="./android-home-illustration.svg" alt="" width="360" height="190" />
       </figure>
+      <p class="android-home-copy">買い物の予定、割引、生活費をまとめて管理</p>
       <nav class="actions android-home-nav" aria-label="アプリのページ">
         <a href="./shopping.html"><img src="./android-icon-shopping.svg" alt="" width="24" height="24" /><span>買い物メモ</span></a>
         <a href="./app.html?v=20260712-7"><img src="./android-icon-discount.svg" alt="" width="24" height="24" /><span>割引メモ</span></a>
@@ -104,19 +125,16 @@ function addAndroidIndexShell(html) {
       main > h1,
       main > p,
       .hero-actions,
-      .flow-strip,
-      #authBox .auth-status,
-      #authBox .auth-form,
-      #authBox .auth-session { display:none!important; }
+      .flow-strip { display:none!important; }
       html,body { min-height:100%; }
       body { min-height:100dvh;display:flex;align-items:stretch;padding-bottom:0!important; }
       html.native-local-mode body,html.native-cloud-mode body { padding-bottom:0!important; }
       main { min-height:100dvh;display:flex;flex:1 0 auto;flex-direction:column;justify-content:center;gap:18px;margin:0 auto; }
       .top-row { align-items:center; }
-      #authBox { width:min(240px,100%); }
-      #authBox .auth-tools { padding-top:12px; }
+      .android-home-settings { min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--ink);background:var(--surface);font:800 .9rem/1 inherit; }
       .android-home-visual { width:min(100%,360px);min-height:150px;display:grid;place-items:center;align-self:center;margin:0; }
       .android-home-visual img { width:100%;height:auto;max-height:190px;display:block;object-fit:contain; }
+      .android-home-copy { display:block!important;margin:0;text-align:center;color:var(--muted);font-size:.96rem;font-weight:700; }
       .android-home-nav { display:grid;grid-template-columns:1fr;gap:12px; }
       .android-home-nav a { min-height:64px;display:flex;align-items:center;justify-content:center;gap:12px;text-align:center;font-size:1.05rem;font-weight:800; }
       .android-home-nav a img { width:24px;height:24px;flex:0 0 24px;filter:none; }
@@ -338,7 +356,6 @@ function addAppLocalStorage(html) {
             state.notes = {};
           }
           state.hiddenSharedDiscountIds = new Set();
-          state.acceptSharedDiscounts = false;
           setStatus("ready", "この端末に保存した割引情報を表示しています。");
           return;
         }
@@ -434,8 +451,301 @@ function addAppLocalStorage(html) {
   return output;
 }
 
-function transformAndroidHtml(fileName, html) {
+function removeAndroidWebOnlyFeatures(fileName, html) {
   let output = html;
+  output = removeExternalScript(output, "\\./ad-platform\\.js[^\"']*");
+  output = removeExternalScript(output, "\\./ad-user-surfaces\\.js[^\"']*");
+  if (fileName !== "app.html") return output;
+
+  output = output.replace(`      <div id="storeAdMount" class="store-ad-mount"></div>\n\n`, "");
+  output = replaceRange(
+    output,
+    `          <details class="share-details">\n            <summary>共有された割引情報を表示する</summary>`,
+    `          </details>`,
+    "",
+    "Android shared discount receiver",
+  );
+  output = replaceRange(
+    output,
+    `              <details class="share-details">\n                <summary>この割引情報を共有する</summary>`,
+    `              </details>`,
+    "",
+    "Android discount sharing control",
+  );
+  output = replaceRange(
+    output,
+    `      async function loadNotesFromSupabase() {`,
+    `      async function normalizeStoreAdSharing(rows) {`,
+    `      async function loadNotesFromSupabase() {
+        if (!hasSession()) {
+          state.notes = {};
+          state.hiddenSharedDiscountIds = new Set();
+          setStatus("ready", "保存した割引情報をこの端末で確認できます。");
+          return;
+        }
+        state.hiddenSharedDiscountIds = new Set();
+        state.acceptSharedDiscounts = false;
+        const rows = await supabaseRequest(
+          \`\${SUPABASE_TABLE}?select=*&user_id=eq.\${encodeURIComponent(state.user.id)}&order=created_at.desc\`,
+        );
+        state.notes = groupRows(rows || []);
+        const purged = await purgeExpiredOneTimeNotes();
+        if (!purged) saveDiscountCache();
+        setStatus("ready", "クラウドから保存済みの割引情報を読み込みました。");
+      }
+
+      async function normalizeStoreAdSharing(rows) {`,
+    "Android own discounts query",
+  );
+  output = replaceRange(
+    output,
+    `          const shareControl = note.isShared`,
+    `                </details>\`;`,
+    `          const shareControl = "";`,
+    "Android saved discount sharing editor",
+  );
+  output = replaceRange(
+    output,
+    `      elements.acceptSharedDiscounts.addEventListener("change", async () => {`,
+    `      });`,
+    "",
+    "Android shared discount event",
+  );
+  output = output.replace("shareEnabled: elements.shareDiscount.checked,", "shareEnabled: false,");
+  output = output.replace("          elements.shareDiscount.checked = false;\n", "");
+  output = output.replace("        acceptSharedDiscounts: false,\n", "");
+  output = output.replace("        shareDiscount: document.querySelector(\"#shareDiscount\"),\n", "");
+  output = output.replace("        acceptSharedDiscounts: document.querySelector(\"#acceptSharedDiscounts\"),\n", "");
+  output = output.replaceAll("        loadAcceptSharedPreference();\n", "");
+  output = output.replaceAll("          state.acceptSharedDiscounts = false;\n", "");
+  output = output.replace(/^\s*state\.acceptSharedDiscounts = false;\s*$/gm, "");
+  output = replaceRange(
+    output,
+    `      function acceptSharedKey() {`,
+    `      function saveDiscountCache() {`,
+    `      function saveDiscountCache() {`,
+    "Android shared preference helpers",
+  );
+  output = output.replace(
+    `        if (elements.acceptSharedDiscounts) {\n          elements.acceptSharedDiscounts.disabled = !hasSession();\n        }\n`,
+    "",
+  );
+  output = replaceRange(
+    output,
+    `      async function normalizeStoreAdSharing(rows) {`,
+    `      async function migrateLocalBackupIfEmpty() {`,
+    `      async function migrateLocalBackupIfEmpty() {`,
+    "Android store advertising normalization",
+  );
+  return output;
+}
+
+function addAndroidBudgetAndRecurringUi(fileName, html) {
+  let output = html;
+  if (fileName === "shopping.html") {
+    output = replaceOnce(
+      output,
+      `        <section class="panel recurring-panel" aria-label="繰り返し購入品">\n          <div class="section-head">\n            <div>\n              <p class="eyebrow">Repeat</p>\n              <h2>繰り返し購入</h2>\n            </div>\n            <span id="recurringCount" class="report-note">0件</span>\n          </div>`,
+      `        <details class="panel recurring-panel android-recurring-details">\n          <summary class="android-recurring-summary"><span>繰り返し購入</span><span id="recurringCount" class="report-note">0件</span></summary>\n          <div class="android-recurring-content">`,
+      "Android recurring purchase disclosure",
+    );
+    output = replaceOnce(
+      output,
+      `          <div id="recurringList" class="recurring-list"></div>\n        </section>`,
+      `          <div id="recurringList" class="recurring-list"></div>\n          </div>\n        </details>`,
+      "Android recurring purchase disclosure end",
+    );
+    output = output.replace(
+      `Number(localStorage.getItem(scopedStorageKey(LEGACY_BUDGET_KEY))) || 50000`,
+      `Number(localStorage.getItem(scopedStorageKey(LEGACY_BUDGET_KEY))) || 0`,
+    );
+    output = replaceOnce(
+      output,
+      `        const remaining = daily - planned;\n        els.dailyBudgetEstimate.textContent = yen.format(daily);`,
+      `        const remaining = daily - planned;
+        if (budgetForMonth(new Date()) <= 0) {
+          els.dailyBudgetEstimate.textContent = "予算を設定";
+          els.plannedShoppingTotal.textContent = yen.format(planned);
+          els.plannedRemaining.textContent = "予算未設定";
+          els.plannedRemainingCard.classList.remove("is-over");
+          els.plannedWarning.textContent = "";
+          els.plannedWarning.hidden = true;
+          return;
+        }
+        els.dailyBudgetEstimate.textContent = yen.format(daily);`,
+      "Android shopping budget unset state",
+    );
+    output = replaceOnce(
+      output,
+      "</head>",
+      `  <style id="android-recurring-style">
+      .android-recurring-details { padding:0; }
+      .android-recurring-summary { min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;cursor:pointer;font-weight:800;list-style:none; }
+      .android-recurring-summary::-webkit-details-marker { display:none; }
+      .android-recurring-summary::after { content:"＋";font-size:1.1rem; }
+      .android-recurring-details[open] .android-recurring-summary::after { content:"−"; }
+      .android-recurring-content { display:grid;gap:18px;padding:0 16px 16px; }
+    </style>
+</head>`,
+      "Android recurring styles",
+    );
+  }
+  if (fileName === "household.html") {
+    output = output.replace(`    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>\n`, "");
+    output = replaceOnce(
+      output,
+      `async function readReceiptImage(event) {`,
+      `let androidReceiptOcrPromise = null;
+function loadAndroidReceiptOcr() {
+  if (window.Tesseract?.recognize) return Promise.resolve(true);
+  if (androidReceiptOcrPromise) return androidReceiptOcrPromise;
+  androidReceiptOcrPromise = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    script.onload = () => resolve(Boolean(window.Tesseract?.recognize));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+  return androidReceiptOcrPromise;
+}
+
+async function readReceiptImage(event) {`,
+      "Android lazy receipt OCR loader",
+    );
+    output = replaceOnce(
+      output,
+      `  if (!window.Tesseract?.recognize) {\n    setReceiptStatus("OCRライブラリを読み込めませんでした。通信状態を確認してください。");`,
+      `  if (!await loadAndroidReceiptOcr()) {
+    setReceiptStatus("OCRライブラリを読み込めませんでした。通信状態を確認してください。");`,
+      "Android lazy receipt OCR invocation",
+    );
+    output = output.replace(`value="50000"`, `value="0"`);
+    output = output.replace(
+      `Number(localStorage.getItem(scopedStorageKey("monthMateBudget"))) || 50000`,
+      `Number(localStorage.getItem(scopedStorageKey("monthMateBudget"))) || 0`,
+    );
+    output = replaceOnce(
+      output,
+      `  els.incomeTotal.textContent = yen.format(income);\n  els.remaining.textContent = yen.format(remaining);`,
+      `  els.incomeTotal.textContent = yen.format(income);
+  if (budget <= 0) {
+    els.budgetValue.textContent = "予算を設定";
+    els.remaining.textContent = "予算未設定";
+    els.dailyBudget.textContent = "予算未設定";
+    els.dailyBudgetNote.textContent = "月予算を設定すると、今日使える目安を表示します。";
+    els.remainingTile.classList.remove("is-over");
+    return;
+  }
+  els.remaining.textContent = yen.format(remaining);`,
+      "Android household budget unset state",
+    );
+  }
+  return output;
+}
+
+function stripAndroidSharingRemainders(fileName, html) {
+  if (fileName !== "app.html") return html;
+  let output = html;
+  output = output.replace(
+    "保存した割引情報を自分用に管理し、必要なものだけ同じ店舗のユーザーへ共有できます。",
+    "保存した割引情報を自分用に管理し、買い物前に確認できます。",
+  );
+  output = output.replace(`      const SUPABASE_SHARE_HIDES_TABLE = "nsp_user_discount_share_hides";\n`, "");
+  output = output.replaceAll(" && !note.isShared", "");
+  output = output.replaceAll("!note.isShared && ", "");
+  output = replaceRange(
+    output,
+    `      function rowToNote(row, localStoreLabel = "") {`,
+    `      function noteToRow(storeId, note) {`,
+    `      function rowToNote(row) {
+        return {
+          id: row.id,
+          ownerId: row.user_id,
+          storeName: row.store_name,
+          storeLabel: row.store_label || defaultStoreLabel({ name: row.store_name }, row.origin_label || ""),
+          originLabel: row.origin_label || "",
+          storeType: row.store_type,
+          name: row.item_name,
+          price: Number(row.price),
+          saleMode: row.sale_mode || "once",
+          saleDate: row.sale_date || "",
+          saleEndDate: row.sale_end_date || "",
+          saleWeekday: row.sale_weekday == null ? "0" : String(row.sale_weekday),
+          saleWeekdays: row.sale_weekdays || (row.sale_weekday == null ? "" : String(row.sale_weekday)),
+          saleMonthDay: row.sale_month_day == null ? "" : String(row.sale_month_day),
+          saleMonthDays: row.sale_month_days || (row.sale_month_day == null ? "" : String(row.sale_month_day)),
+          note: row.note || "",
+          createdAt: row.created_at ? new Date(row.created_at).toLocaleDateString("ja-JP") : "",
+        };
+      }
+
+      function noteToRow(storeId, note) {`,
+    "Android own discount mapping",
+  );
+  output = output.replace(
+    `          shared_enabled: note.storeType === "store_ad" ? false : Boolean(note.shareEnabled),`,
+    `          shared_enabled: false,`,
+  );
+  output = replaceRange(
+    output,
+    `      async function loadHiddenSharedDiscounts() {`,
+    `      function removeNoteFromLocal(storeId, noteId) {`,
+    `      function removeNoteFromLocal(storeId, noteId) {`,
+    "Android hidden shared discounts",
+  );
+  output = replaceRange(
+    output,
+    `      async function deleteNoteEverywhere(storeId, noteId, { renderAfter = true } = {}) {`,
+    `      function parseDateOnly(value) {`,
+    `      async function deleteNoteEverywhere(storeId, noteId, { renderAfter = true } = {}) {
+        removeNoteFromLocal(storeId, noteId);
+        if (renderAfter) render();
+        try {
+          await deleteNoteFromSupabase(noteId);
+          setStatus("ready", "割引情報を削除しました。");
+        } catch {
+          setStatus("error", "クラウドから削除できませんでした。通信状態を確認してください。");
+        }
+      }
+
+      function parseDateOnly(value) {`,
+    "Android own discount deletion",
+  );
+  output = replaceRange(
+    output,
+    `      async function updateNoteShareInSupabase(noteId, shareEnabled) {`,
+    `      async function clearNotesFromSupabase() {`,
+    `      async function clearNotesFromSupabase() {`,
+    "Android sharing update functions",
+  );
+  output = output.replace(`          const actionLabel = note.isShared ? "非表示" : "削除";`, `          const actionLabel = "削除";`);
+  output = output.replace(`                \${note.isShared ? '<span class="shared-pill">共有情報</span>' : ""}`, "");
+  output = replaceRange(
+    output,
+    `          const labelEditor = note.isShared`,
+    `          const shareControl = "";`,
+    `          const labelEditor = \`<form class="label-edit-form" data-store-id="\${escapeHtml(note.storeId)}">
+                <input type="text" value="\${escapeHtml(note.storeLabel || note.storeName || "")}" aria-label="店舗ラベル" required />
+                <button class="btn btn-ghost" type="submit">変更</button>
+              </form>\`;
+          const actionLabel = "削除";
+          const shareControl = "";`,
+    "Android saved discount own controls",
+  );
+  output = replaceRange(
+    output,
+    `          row.querySelector('[data-action="toggle-share"]')?.addEventListener("change", async (event) => {`,
+    `          elements.discountList.appendChild(row);`,
+    `          elements.discountList.appendChild(row);`,
+    "Android sharing event remainder",
+  );
+  output = output.replace(`        const ownRows = getDiscountRows().filter((note) => !note.isShared);`, `        const ownRows = getDiscountRows();`);
+  return output;
+}
+
+function transformAndroidHtml(fileName, html) {
+  let output = removeAndroidWebOnlyFeatures(fileName, html);
+  output = addAndroidBudgetAndRecurringUi(fileName, output);
   if (fileName === "index.html") output = addAndroidIndexShell(output);
   if (fileName === "app.html") {
     output = addAppLocalStorage(output);
@@ -446,6 +756,7 @@ function transformAndroidHtml(fileName, html) {
   if (["shopping.html", "app.html", "household.html"].includes(fileName)) {
     output = addAndroidPageIcon(fileName, output);
   }
+  output = stripAndroidSharingRemainders(fileName, output);
   output = replaceOnce(output, "</head>", `${HEAD_TAG}</head>`, `${fileName} head injection`);
   output = replaceOnce(output, "</body>", `${BODY_TAG}</body>`, `${fileName} body injection`);
   return output;

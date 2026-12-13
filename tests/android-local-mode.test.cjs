@@ -5,7 +5,7 @@ const vm = require("node:vm");
 const { transformAndroidHtml } = require("../scripts/android-html-transform.cjs");
 
 const root = path.resolve(__dirname, "..");
-const htmlFiles = ["index.html", "app.html", "shopping.html", "household.html", "store.html", "debug.html"];
+const htmlFiles = ["index.html", "app.html", "shopping.html", "household.html"];
 
 for (const fileName of htmlFiles) {
   const source = fs.readFileSync(path.join(root, fileName), "utf8").replace(/\r\n/g, "\n");
@@ -36,13 +36,18 @@ assert.match(transformedApp, /currentLocationSearchBtn\.addEventListener\("click
 assert.match(transformedApp, /elements\.locateBtn\.addEventListener\("click", \(\) => \{\s+setLocationSearchMode\("current"\);\s+\}\);/);
 assert.match(transformedApp, /\.native-local-mode #authPanel \{ display:grid!important; \}/);
 assert.match(transformedApp, /class="android-page-icon" src="\.\/android-icon-discount\.svg"/);
+assert.doesNotMatch(transformedApp, /ad-platform\.js|ad-user-surfaces\.js|id="storeAdMount"/);
+assert.doesNotMatch(transformedApp, /id="acceptSharedDiscounts"|id="shareDiscount"/);
 
 const transformedIndex = transformAndroidHtml(
   "index.html",
   fs.readFileSync(path.join(root, "index.html"), "utf8").replace(/\r\n/g, "\n")
 );
 assert.doesNotMatch(transformedIndex, /ログインせずに体験|サンプルで試す|<small>買う前<\/small>|<small>買った後<\/small>/);
-assert.match(transformedIndex, /<summary>テーマ変更<\/summary>/);
+assert.doesNotMatch(transformedIndex, /debug@kaimono\.local|store@kaimono\.local|debug\.html|store\.html/);
+assert.doesNotMatch(transformedIndex, /id="authForm"/);
+assert.match(transformedIndex, /id="androidHomeSettings"/);
+assert.match(transformedIndex, /買い物の予定、割引、生活費をまとめて管理/);
 assert.match(transformedIndex, /class="android-home-visual"/);
 assert.match(transformedIndex, /android-home-illustration\.svg/);
 assert.match(transformedIndex, /<nav class="actions android-home-nav"/);
@@ -58,6 +63,9 @@ const transformedShopping = transformAndroidHtml(
   fs.readFileSync(path.join(root, "shopping.html"), "utf8").replace(/\r\n/g, "\n")
 );
 assert.match(transformedShopping, /class="android-page-icon" src="\.\/android-icon-shopping\.svg"/);
+assert.match(transformedShopping, /class="panel recurring-panel android-recurring-details"/);
+assert.match(transformedShopping, /予算を設定/);
+assert.doesNotMatch(transformedShopping, /ad-platform\.js|ad-user-surfaces\.js/);
 
 const transformedHousehold = transformAndroidHtml(
   "household.html",
@@ -66,13 +74,15 @@ const transformedHousehold = transformAndroidHtml(
 assert.match(transformedHousehold, /class="android-page-icon" src="\.\/android-icon-household\.svg"/);
 assert.match(transformedHousehold, /#menuToggle \{ position:fixed!important;top:8px;left:12px;margin:0; \}/);
 assert.match(transformedHousehold, /\.app-shell \{ padding-top:64px; \}/);
+assert.match(transformedHousehold, /予算未設定/);
 
-const androidRuntimeSource = fs.readFileSync(path.join(root, "scripts", "android-local-mode.js"), "utf8");
+const androidRuntimeSource = fs.readFileSync(path.join(root, "scripts", "android-release-runtime.js"), "utf8");
 assert.equal(androidRuntimeSource.includes(":has("), false, "Android runtime must avoid expensive :has() selectors");
 assert.match(androidRuntimeSource, /localStorage\.setItem\(THEME_KEY, "white-blue"\)/);
-assert.doesNotMatch(androidRuntimeSource, /\.native-local-mode #authPanel,/);
-assert.match(androidRuntimeSource, /hasNewShareControl/);
-assert.doesNotMatch(androidRuntimeSource, /new MutationObserver\(updateNativeUi\).*observe\(document\.body/s);
+assert.doesNotMatch(androidRuntimeSource, /debug\.html|store\.html|debug@kaimono|store@kaimono/);
+assert.doesNotMatch(androidRuntimeSource, /android-storage-mode-button|position:fixed;right:12px;bottom:/);
+assert.match(androidRuntimeSource, /この端末に保存中/);
+assert.match(androidRuntimeSource, /この端末のデータをクラウドに保存/);
 
 class StorageMock {
   constructor(values = {}) { this.values = new Map(Object.entries(values)); }
@@ -91,7 +101,7 @@ function loadRuntime(initialStorage, fetchImpl) {
   const context = vm.createContext({
     window,
     localStorage,
-    document: { addEventListener() {} },
+    document: { documentElement: { dataset: {} }, addEventListener() {} },
     Response,
     URL,
     Promise,
@@ -142,8 +152,11 @@ const cloudRuntime = loadRuntime({
   assert.equal(uploaded, 3);
   assert.equal(requests.length, 3);
   const allRows = requests.flatMap((request) => JSON.parse(request.options.body));
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/i;
   assert.equal(allRows.every((row) => row.user_id === "user-1"), true);
-  const discount = allRows.find((row) => row.id === "discount-1");
+  assert.equal(allRows.every((row) => uuidPattern.test(row.id)), true, "legacy local IDs must be converted to stable UUIDs");
+  assert.equal(allRows.some((row) => row.id === "shop-1" || row.id === "expense-1" || row.id === "discount-1"), false);
+  const discount = allRows.find((row) => row.item_name === "牛乳");
   assert.equal(discount.shared_enabled, false, "local discounts must never be uploaded as shared by default");
   console.log("android local-first tests passed");
 })().catch((error) => {

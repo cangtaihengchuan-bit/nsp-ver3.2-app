@@ -8,7 +8,9 @@
     "web:bundle": "node scripts/build-android-web.cjs",
     "android:sync": "npm run web:bundle && cap sync android",
     "android:build:debug": "npm run android:sync && cd android && gradlew.bat assembleDebug",
-    "android:build:release": "npm run android:sync && cd android && gradlew.bat bundleRelease",
+    "android:build:release:apk": "npm run android:sync && cd android && gradlew.bat clean assembleRelease",
+    "android:build:release:aab": "npm run android:sync && cd android && gradlew.bat bundleRelease",
+    "android:build:release": "npm run android:sync && cd android && gradlew.bat clean assembleRelease bundleRelease",
     "android:open": "npm run android:sync && cap open android"
   },
   "dependencies": {

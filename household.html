@@ -529,6 +529,8 @@ h3 {
 
 .day-cell.is-today {
   border-color: var(--coral);
+  background: color-mix(in srgb, var(--today-bg, var(--sun)) 34%, var(--panel, #fff) 66%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--today-border, var(--coral)) 28%, transparent);
 }
 
 .day-cell.is-selected {
@@ -2130,6 +2132,9 @@ h3 {
       --lavender: #a8c7df;
       --green: #7dd3a8;
       --shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
+      --today-bg: #2f4758;
+      --today-border: #9cdcfe;
+      --today-number: #eef8ff;
     }
 
     html[data-theme="warm"] {
@@ -2147,6 +2152,9 @@ h3 {
       --lavender: #b79be8;
       --green: #35b681;
       --shadow: 0 16px 34px rgba(181, 94, 65, 0.14);
+      --today-bg: #ffe1c7;
+      --today-border: #ff9d79;
+      --today-number: #5b3428;
     }
 
     html[data-theme="white-blue"] {
@@ -2164,6 +2172,9 @@ h3 {
       --lavender: #9bdcff;
       --green: #3aa77d;
       --shadow: 0 14px 34px rgba(46, 112, 158, 0.16);
+      --today-bg: #d8f0ff;
+      --today-border: #58b8ee;
+      --today-number: #173f5f;
     }
 
     html[data-theme="cool"] body {
@@ -2227,6 +2238,16 @@ h3 {
     html[data-theme] .experience-link.primary {
       color: #fff;
       background: linear-gradient(135deg, var(--mint-dark), var(--sky));
+    }
+
+    html[data-theme] .day-cell.is-today {
+      background: color-mix(in srgb, var(--today-bg) 64%, var(--panel) 36%);
+      border-color: var(--today-border);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--today-border) 30%, transparent);
+    }
+
+    html[data-theme] .day-cell.is-today .day-number {
+      color: var(--today-number);
     }
 
     html[data-theme="cool"] .experience-logo {

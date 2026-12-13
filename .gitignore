@@ -1,5 +1,7 @@
 node_modules/
 www/
+android/keystore.properties
+android/release-signing/
 android/.gradle/
 android/build/
 android/app/build/
