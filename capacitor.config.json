@@ -8,5 +8,12 @@
   "android": {
     "backgroundColor": "#f4f8fb",
     "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "channelUrl": ""
+    }
   }
 }

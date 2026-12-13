@@ -11,12 +11,16 @@
     "android:build:release:apk": "npm run android:sync && cd android && gradlew.bat clean assembleRelease",
     "android:build:release:aab": "npm run android:sync && cd android && gradlew.bat bundleRelease",
     "android:build:release": "npm run android:sync && cd android && gradlew.bat clean assembleRelease bundleRelease",
-    "android:open": "npm run android:sync && cap open android"
+    "android:open": "npm run android:sync && cap open android",
+    "test:share": "node tests/share-core.test.cjs",
+    "test": "npm run test:share && npm run test:android-local",
+    "ota:bundle": "node scripts/build-ota-bundle.cjs"
   },
   "dependencies": {
     "@capacitor/android": "8.4.1",
     "@capacitor/app": "8.0.1",
-    "@capacitor/core": "8.4.1"
+    "@capacitor/core": "8.4.1",
+    "@capgo/capacitor-updater": "^8.54.3"
   },
   "devDependencies": {
     "@capacitor/cli": "8.4.1",

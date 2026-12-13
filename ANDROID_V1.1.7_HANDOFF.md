@@ -127,3 +127,61 @@ npm.cmd run android:build:release
   - `usesCleartextTraffic=false`。
   - APK署名v2/v3検証成功。
   - APK展開検査で管理画面、広告・共有スクリプト、テスト認証情報なし。
+
+## 2026-12-14 QR共有・OTA更新（ブランチ feature/qr-share-ota）
+
+設計思想（ローカル完結、外部サービス最小、ユーザーデータをDBに置かない）に沿って、
+割引共有と更新配布をサーバーなしで回る形に実装した。知らないユーザーへの自動配信は対象外で、
+共有範囲は知り合い／校内グループを想定する。
+
+### 目標1: QR・リンク・ファイルによる割引共有＋グループ
+
+- `share-core.js`: 共有ペイロードのコア。店名・商品名・価格・割引日のみを共有し、
+  個人情報・店舗ラベル・メモは含めない。グループ鍵（AES-GCM）で暗号化・認証する。
+  招待（グループID＋鍵）はQR／リンク／ファイルで渡す。招待はパスワードと同等の扱い。
+- `qr-share-ui.js`: 割引一覧画面に共有パネルを追加。グループ作成・招待表示、
+  1件共有／選択まとめ共有、QR表示、リンクコピー・共有シート・ファイル保存、
+  カメラQR読み取り（BarcodeDetector優先、無ければ同梱jsQR）、QR画像・ファイル・
+  貼り付け・リンクフラグメントからの取り込みに対応。
+- 受信データは端末内（localStorage）にだけ保存し、重複はハッシュで排除、
+  期限切れ（単発・期間限定で日付経過）は自動削除。受信した情報は転送（再共有）できる。
+- QR生成（qrcode-generator 2.0.4, MIT）とデコード（jsQR 1.4.0, Apache-2.0）は
+  `vendor/` に同梱し、外部CDNに依存しない。ライセンス表記は各ファイルと
+  `vendor/jsQR-LICENSE.txt` に残した。
+- Androidローカルファースト版バンドルにも共有機能を含めた
+  （`scripts/build-android-web.cjs` でコピー）。広告・店舗・デバッグ除外は維持。
+- debug APKビルドは未実施。Android SDKがメインアカウント配下にあり、作業用アカウントからは
+  SDK location not found で失敗した。プラグイン登録自体は `cap sync` で確認済み
+  （@capacitor/app と @capgo/capacitor-updater を検出）。
+- テスト: `npm.cmd run test:share`（暗号化往復・別グループ復号不可・リンク往復・
+  重複排除・期限切れ・転送・期限切れ削除）と `npm.cmd run test:android-local` が成功。
+  `npm.cmd test` で両方実行できる。
+
+### 目標2: 静的ファイル配布によるOTA更新
+
+- `@capgo/capacitor-updater` 8.54.3（Capacitor 8対応）を手動モードで組み込んだ。
+  `capacitor.config.json` で `autoUpdate: false`、統計・チャンネルURLは空。
+  Capgoクラウドは使わない。
+- `ota-update.js`: 起動時に `notifyAppReady()`（失敗バンドルの自動ロールバック用）を呼び、
+  静的マニフェストを確認して新版があればzipをダウンロードし、プラグインが
+  SHA-256を検証してから次回起動時に適用する。確認は6時間に1回まで。
+  マニフェストURLはこのファイル冒頭の `MANIFEST_URL` 1か所で管理する。
+- `scripts/build-ota-bundle.cjs`（`npm.cmd run ota:bundle`）: Android用wwwを再生成し、
+  `ota/bundle-<version>.zip` と `ota/manifest.json`（version / url / sha256）を生成する。
+- 置き場所: GitHub Pagesが稼働していることを確認済み
+  （`https://cangtaihengchuan-bit.github.io/nsp-ver3.2-app/` が200）。
+  マニフェストURLは `.../ota/manifest.json` を想定。ただしPagesが配信するブランチに
+  `ota/` が入るまでは404になるため、その間アプリ側は静かにスキップする。
+  公開手順は、版数を上げて `ota:bundle` を実行し、`ota/` をPages配信ブランチへ入れること。
+- SHA-256はマニフェストとの一致確認であり署名ではない。マニフェスト／バンドルの
+  署名は、鍵の保管方針を決めてから実装する残件。署名鍵の新規作成はしていない。
+
+### 残件
+
+1. プラグイン入りのAPKを実機へ1回入れ直し、QR共有（招待・共有・読み取り）と
+   OTA（旧版→新版の適用、失敗時ロールバック）を実機確認する。
+2. OTAマニフェスト／バンドルの署名と鍵保管の方針決定。
+3. Pages配信ブランチへの `ota/` 反映（マージ判断）と、版数運用（package.jsonのversionを
+   上げてから `ota:bundle`）の定着。
+4. Supabaseは任意のバックアップ・同期として残すか、データを取り出して撤去するかの判断。
+5. 従来残件: 製品版実機でのrelease APK確認（WebView検査無効・カメラ権限拒否時の挙動）。
