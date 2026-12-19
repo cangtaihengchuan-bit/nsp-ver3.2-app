@@ -20,7 +20,7 @@
   // live once ota/manifest.json reaches that branch.
   const MANIFEST_URL = "https://cangtaihengchuan-bit.github.io/nsp-ver3.2-app/ota/manifest.json";
   const LAST_CHECK_KEY = "kaimono-clock-ota-last-check-v1";
-  const CHECK_INTERVAL_MS = 30 * 60 * 1000;
+  const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
   function updaterPlugin() {
     const capacitor = window.Capacitor;
